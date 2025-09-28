@@ -13,12 +13,27 @@ except ImportError:
     from homeassistant.components.climate import ClimateDevice as ClimateEntity, PLATFORM_SCHEMA
 
 from homeassistant.components.climate.const import (
-    SUPPORT_TARGET_TEMPERATURE, SUPPORT_FAN_MODE, SUPPORT_SWING_MODE,
+    ClimateEntityFeature,
+    HVACMode,
     ATTR_HVAC_MODE,
-    HVAC_MODE_HEAT, HVAC_MODE_COOL, HVAC_MODE_FAN_ONLY, HVAC_MODE_DRY,
-    HVAC_MODE_AUTO, HVAC_MODE_OFF, SWING_ON, SWING_OFF, SUPPORT_PRESET_MODE, PRESET_NONE, PRESET_SLEEP, PRESET_BOOST,
-    PRESET_ECO, FAN_LOW, FAN_MEDIUM, FAN_HIGH, FAN_AUTO)
-from homeassistant.const import ATTR_TEMPERATURE, CONF_USERNAME, CONF_PASSWORD, STATE_UNKNOWN, TEMP_CELSIUS
+    SWING_ON,
+    SWING_OFF,
+    PRESET_NONE,
+    PRESET_SLEEP,
+    PRESET_BOOST,
+    PRESET_ECO,
+    FAN_LOW,
+    FAN_MEDIUM,
+    FAN_HIGH,
+    FAN_AUTO,
+)
+from homeassistant.const import (
+    ATTR_TEMPERATURE,
+    CONF_USERNAME,
+    CONF_PASSWORD,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,35 +43,34 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
 })
 
 MAP_MODE_ID = {
-    0: HVAC_MODE_OFF,
-    1: HVAC_MODE_COOL,
-    2: HVAC_MODE_HEAT,
-    3: HVAC_MODE_DRY,
-    4: HVAC_MODE_FAN_ONLY,
-    254: HVAC_MODE_AUTO
+    0: HVACMode.OFF,
+    1: HVACMode.COOL,
+    2: HVACMode.HEAT,
+    3: HVACMode.DRY,
+    4: HVACMode.FAN_ONLY,
+    254: HVACMode.AUTO,
 }
 
 MAP_FAN_MODE_ID = {
     1: FAN_LOW,
     2: FAN_MEDIUM,
     3: FAN_HIGH,
-    254: FAN_AUTO
+    254: FAN_AUTO,
 }
 
 MAP_SWING_MODE_ID = {
     0: SWING_OFF,
     8: SWING_OFF,
     16: SWING_ON,
-    24: SWING_ON
+    24: SWING_ON,
 }
 
 MAP_PRESET_MODE_ID = {
     0: PRESET_NONE,
     8: PRESET_BOOST,
     16: PRESET_NONE,
-    24: PRESET_BOOST
+    24: PRESET_BOOST,
 }
-
 
 SCAN_INTERVAL = timedelta(seconds=10)
 
@@ -65,20 +79,15 @@ def setup_platform(hass, config, add_entities, discovery_info=None):
     """Set up the BGH Smart platform."""
     from . import solidmation
 
-    # Assign configuration variables.
-    # The configuration check takes care they are present.
     username = config[CONF_USERNAME]
     password = config[CONF_PASSWORD]
 
-    # Setup connection with devices/cloud
     client = solidmation.SolidmationClient(username, password)
 
-    # Verify that passed in configuration works
     if not client.token:
         _LOGGER.error("Could not connect to BGH Smart cloud")
         return
 
-    # Add devices
     devices = []
     for home in client.get_homes():
         home_devices = client.get_devices(home['HomeID'])
@@ -110,20 +119,30 @@ class SolidmationHVAC(ClimateEntity):
 
         self._parse_data()
 
-        self._hvac_modes = [HVAC_MODE_AUTO, HVAC_MODE_COOL, HVAC_MODE_HEAT,
-                            HVAC_MODE_DRY, HVAC_MODE_FAN_ONLY, HVAC_MODE_OFF]
+        self._hvac_modes = [
+            HVACMode.AUTO,
+            HVACMode.COOL,
+            HVACMode.HEAT,
+            HVACMode.DRY,
+            HVACMode.FAN_ONLY,
+            HVACMode.OFF,
+        ]
         self._fan_modes = [FAN_AUTO, FAN_LOW, FAN_MEDIUM, FAN_HIGH]
         self._swing_modes = [SWING_ON, SWING_OFF]
         self._preset_modes = [PRESET_NONE, PRESET_ECO, PRESET_BOOST, PRESET_SLEEP]
 
-        self._support = (SUPPORT_TARGET_TEMPERATURE | SUPPORT_FAN_MODE | SUPPORT_SWING_MODE | SUPPORT_PRESET_MODE)
+        self._support = (
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.FAN_MODE
+            | ClimateEntityFeature.SWING_MODE
+            | ClimateEntityFeature.PRESET_MODE
+        )
 
     def _parse_data(self):
-        """Parse the data in self._device"""
+        """Parse the data in self._device."""
         self._min_temp = 17
         self._max_temp = 30
 
-        # Sometimes the API doesn't answer with the raw_data
         if self._device['raw_data']:
             self._current_temperature = self._device['data']['temperature']
             self._target_temperature = self._device['data']['target_temperature']
@@ -133,9 +152,7 @@ class SolidmationHVAC(ClimateEntity):
             self._preset_mode = MAP_PRESET_MODE_ID[self._device['data']['swing_mode']]
 
     def update(self):
-        """Fetch new state data for this HVAC.
-        This is the only method that should fetch new data for Home Assistant.
-        """
+        """Fetch new state data for this HVAC."""
         self._device = self._client.get_status(self._home_id, self._device_id)
         self._parse_data()
 
@@ -150,52 +167,43 @@ class SolidmationHVAC(ClimateEntity):
 
     @property
     def temperature_unit(self):
-        """BGH Smart API uses celsius on the backend."""
-        return TEMP_CELSIUS
+        """BGH Smart API uses Celsius on the backend."""
+        return UnitOfTemperature.CELSIUS
 
     @property
     def current_temperature(self):
-        """Return the current temperature."""
         return self._current_temperature
 
     @property
     def target_temperature(self):
-        """Return the target temperature."""
         return self._target_temperature
 
     @property
     def min_temp(self):
-        """Return the minimum temperature for the current mode of operation."""
         return self._min_temp
 
     @property
     def max_temp(self):
-        """Return the maximum temperature for the current mode of operation."""
         return self._max_temp
 
     @property
     def supported_features(self):
-        """Return the list of supported features."""
         return self._support
 
     @property
     def hvac_mode(self):
-        """Return the current mode of operation if unit is on."""
         return self._mode
 
     @property
     def hvac_modes(self):
-        """List of available operation modes."""
         return self._hvac_modes
 
     @property
     def fan_mode(self):
-        """Return the current fan mode."""
         return self._fan_speed
 
     @property
     def fan_modes(self):
-        """List of available fan modes."""
         return self._fan_modes
 
     @property
@@ -210,49 +218,41 @@ class SolidmationHVAC(ClimateEntity):
             self._target_temperature,
             self._fan_speed,
             self._swing_mode,
-            self._preset_mode)
-
+            self._preset_mode,
+        )
         self.update()
 
     def set_temperature(self, **kwargs):
-        """Set new target temperature."""
         temperature = kwargs.get(ATTR_TEMPERATURE)
         operation_mode = kwargs.get(ATTR_HVAC_MODE)
 
         if temperature:
             self._target_temperature = temperature
-
         if operation_mode:
             self._mode = operation_mode
 
         self.set_mode()
 
     def set_hvac_mode(self, operation_mode):
-        """Set new target operation mode."""
         self._mode = operation_mode
         self.set_mode()
 
     def set_fan_mode(self, fan_mode):
-        """Set new target fan mode."""
         self._fan_speed = fan_mode
         self.set_mode()
 
-    # SWING
     @property
     def swing_mode(self):
-        """Return the list of available swing modes."""
         return self._swing_mode
 
     @property
     def swing_modes(self):
-        """Return the list of available swing modes."""
         return self._swing_modes
 
     def set_swing_mode(self, swing_mode):
         self._swing_mode = swing_mode
         self.set_mode()
 
-    # PRESET
     @property
     def preset_mode(self):
         return self._preset_mode
